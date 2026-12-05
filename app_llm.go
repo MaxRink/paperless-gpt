@@ -109,8 +109,10 @@ func (app *App) getSuggestedTags(
 
 	// Get available tokens for content
 	templateData := map[string]interface{}{
-		"Language":      likelyLanguage,
-		"AvailableTags": availableTags,
+		"Language": likelyLanguage,
+		// Only the prompt list is bounded; suggestions are still matched
+		// against every available tag below.
+		"AvailableTags": filterCorrespondentsForPrompt(availableTags, content, suggestedTitle, tagPromptLimit),
 		"OriginalTags":  originalTags,
 		"Title":         suggestedTitle,
 		"CreateNewTags": createNewTags,

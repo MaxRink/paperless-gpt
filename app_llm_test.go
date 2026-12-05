@@ -1170,3 +1170,23 @@ func TestPreviousDefaultPromptsAreForExistingPrompts(t *testing.T) {
 		assert.NotContains(t, sums, hex.EncodeToString(sum[:]), "%s: the current default must not be listed as outdated", name)
 	}
 }
+
+func TestTagPromptLimitBoundsPromptButNotMatching(t *testing.T) {
+	var err error
+	tagTemplate, err = template.New("tag").Parse(testTagTemplate)
+	require.NoError(t, err)
+	originalLimit := tagPromptLimit
+	defer func() { tagPromptLimit = originalLimit }()
+	tagPromptLimit = 1
+
+	mock := &mockLLM{Response: "Versicherung, Urlaub"}
+	app := &App{LLM: mock}
+	tags, err := app.getSuggestedTags(context.Background(), "Ihre Versicherung erhöht den Beitrag.", "Beitrag",
+		[]string{"Urlaub", "Versicherung", "Garten"}, nil, logrus.WithField("test", "test"), nil)
+	require.NoError(t, err)
+
+	assert.Contains(t, mock.lastPrompt, "Versicherung")
+	assert.NotContains(t, mock.lastPrompt, "Garten")
+	// A valid tag outside the bounded prompt list is still accepted.
+	assert.ElementsMatch(t, []string{"Urlaub", "Versicherung"}, tags)
+}
