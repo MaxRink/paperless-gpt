@@ -44,6 +44,7 @@ var (
 	paperlessInsecureSkipVerify   = os.Getenv("PAPERLESS_INSECURE_SKIP_VERIFY") == "true"
 	correspondentBlackList        = strings.Split(os.Getenv("CORRESPONDENT_BLACK_LIST"), ",")
 	correspondentPromptLimit      int // Will be read from CORRESPONDENT_PROMPT_LIMIT
+	tagPromptLimit                int // Will be read from TAG_PROMPT_LIMIT
 	paperlessBaseURL              = os.Getenv("PAPERLESS_BASE_URL")
 	paperlessAPIToken             = os.Getenv("PAPERLESS_API_TOKEN")
 	azureDocAIEndpoint            = os.Getenv("AZURE_DOCAI_ENDPOINT")
@@ -836,6 +837,14 @@ func validateOrDefaultEnvVars() {
 		correspondentPromptLimit, err = strconv.Atoi(rawCorrespondentPromptLimit)
 		if err != nil || correspondentPromptLimit < 0 {
 			log.Fatalf("Invalid CORRESPONDENT_PROMPT_LIMIT value: %q (must be a non-negative integer, 0 sends the full list)", rawCorrespondentPromptLimit)
+		}
+	}
+
+	if raw := os.Getenv("TAG_PROMPT_LIMIT"); raw != "" {
+		var err error
+		tagPromptLimit, err = strconv.Atoi(raw)
+		if err != nil || tagPromptLimit < 0 {
+			log.Fatalf("Invalid TAG_PROMPT_LIMIT value: %q (must be a non-negative integer, 0 sends the full list)", raw)
 		}
 	}
 
