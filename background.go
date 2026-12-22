@@ -9,7 +9,10 @@ import (
 	"time"
 
 	"github.com/sirupsen/logrus"
+	"go.opentelemetry.io/otel/attribute"
 	"gorm.io/gorm"
+
+	"paperless-gpt/internal/tracing"
 )
 
 // documentFailureTracker counts consecutive processing failures per document so
@@ -71,9 +74,17 @@ func StartBackgroundTasks(ctx context.Context, app BackgroundProcessor) {
 			processedCount, err := func() (count int, err error) {
 				count = 0
 
+				// One span per poll cycle; the per-document spans and the HTTP
+				// and LLM client spans nest below it. Off unless configured.
+				pollCtx, span := tracing.Start(ctx, "paperless_gpt.poll")
+				defer func() {
+					span.SetAttributes(attribute.Int("paperless_gpt.documents.processed", count))
+					tracing.End(span, err)
+				}()
+
 				// If OCR is enabled, run OCR tagging first
 				if app.isOcrEnabled() {
-					ocrCount, err := app.processAutoOcrTagDocuments(ctx)
+					ocrCount, err := app.processAutoOcrTagDocuments(pollCtx)
 					if err != nil {
 						return 0, fmt.Errorf("error in processAutoOcrTagDocuments: %w", err)
 					}
@@ -81,7 +92,7 @@ func StartBackgroundTasks(ctx context.Context, app BackgroundProcessor) {
 				}
 
 				// Run auto-tagging after OCR
-				autoCount, err := app.processAutoTagDocuments(ctx)
+				autoCount, err := app.processAutoTagDocuments(pollCtx)
 				if err != nil {
 					return 0, fmt.Errorf("error in processAutoTagDocuments: %w", err)
 				}

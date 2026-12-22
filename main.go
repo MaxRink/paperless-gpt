@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"paperless-gpt/internal/pdfrender"
+	"paperless-gpt/internal/tracing"
 	"paperless-gpt/ocr"
 	"paperless-gpt/sanitize"
 	"path/filepath"
@@ -121,6 +122,9 @@ var (
 // the background workers retry later.
 const startupCallTimeout = 30 * time.Second
 
+// tracingShutdownTimeout bounds the final span flush when the process exits.
+const tracingShutdownTimeout = 5 * time.Second
+
 // refreshCustomFieldsCache fetches custom fields from Paperless and updates the cache.
 func refreshCustomFieldsCache(ctx context.Context, client ClientInterface) {
 	log.Info("Refreshing custom fields cache...")
@@ -172,6 +176,22 @@ func main() {
 
 	// Initialize logrus logger
 	initLogger()
+
+	// OpenTelemetry tracing is opt-in: it only exports when an OTLP/HTTP
+	// endpoint is configured (OTEL_EXPORTER_OTLP_ENDPOINT). A configuration
+	// error is logged and ignored; tracing must never keep the app from
+	// starting or serving documents.
+	shutdownTracing, err := tracing.Init(ctx, version)
+	if err != nil {
+		log.Warnf("OpenTelemetry tracing is disabled: %v", err)
+	}
+	defer func() {
+		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), tracingShutdownTimeout)
+		defer shutdownCancel()
+		if err := shutdownTracing(shutdownCtx); err != nil {
+			log.Warnf("Flushing OpenTelemetry spans failed: %v", err)
+		}
+	}()
 
 	// Initialize content sanitization
 	if err := sanitize.Init(); err != nil {
@@ -516,8 +536,11 @@ func main() {
 	// Start Background-Tasks for Auto-Tagging and Auto-OCR (if enabled)
 	StartBackgroundTasks(ctx, app)
 
-	// Create a Gin router with default middleware (logger and recovery)
+	// Create a Gin router with default middleware (logger and recovery).
+	// Tracing runs first so the correlation middleware and every handler see
+	// the active span (and its traceparent) on the request context.
 	router := gin.Default()
+	router.Use(tracingMiddleware())
 	router.Use(requestCorrelationMiddleware())
 
 	// API routes
@@ -1542,7 +1565,8 @@ func ollamaHTTPClientWithTimeout() *http.Client {
 		if timeout == 0 {
 			return nil
 		}
-		return &http.Client{Timeout: timeout}
+		// The tracing wrapper is inert unless an OTLP endpoint is configured.
+		return &http.Client{Timeout: timeout, Transport: tracing.NewTransport(nil)}
 	}
 	base.Timeout = timeout
 	return base

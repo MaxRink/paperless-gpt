@@ -12,6 +12,8 @@ import (
 
 	"github.com/hashicorp/go-retryablehttp"
 	"github.com/sirupsen/logrus"
+
+	"paperless-gpt/internal/tracing"
 )
 
 // DoclingProvider implements OCR using a Docling server
@@ -36,6 +38,8 @@ func newDoclingProvider(config Config) (*DoclingProvider, error) {
 	client.RetryWaitMin = 1 * time.Second
 	client.RetryWaitMax = 10 * time.Second
 	client.Logger = logger // Use the logger from the ocr package
+	// Record one client span per attempt (inert when tracing is disabled).
+	client.HTTPClient.Transport = tracing.NewTransport(client.HTTPClient.Transport)
 
 	provider := &DoclingProvider{
 		baseURL:         config.DoclingURL,

@@ -26,6 +26,7 @@ var envCategoryOrder = []string{
 	"Tags & automation",
 	"Processing & limits",
 	"Server & container",
+	"Observability",
 }
 
 // envRegistry lists every environment variable paperless-gpt reads, plus a few
@@ -104,6 +105,14 @@ var envRegistry = []EnvVar{
 	{Name: "OPENAI_BASE_URL", Category: "LLM", Secret: false, Default: "", Description: "Base URL for OpenAI API. Use it to point to an OpenAI-compatible endpoint (e.g. OpenRouter, LiteLLM, vLLM). For Azure OpenAI, set to your deployment URL (e.g., `https://your-resource.openai.azure.com`)."},
 	{Name: "OPENAI_HEADERS", Category: "LLM", Secret: true, Default: "", Description: "Comma-separated `Key=Value` pairs added as HTTP headers to every OpenAI-compatible request (e.g. `OPENAI_HEADERS=User-Agent=paperless-gpt/1.0`)."},
 	{Name: "OPENROUTER_ENFORCE_ZDR", Category: "LLM", Secret: false, Default: "false", Description: "When `true` and `OPENAI_BASE_URL` points at openrouter.ai, adds `\"provider\": {\"data_collection\": \"deny\", \"zdr\": true}` to every LLM, vision LLM and LLM OCR request so OpenRouter only routes to upstream model providers offering a Zero Data Retention guarantee. Requests to any other endpoint are unaffected. Narrows the upstream provider pool for the configured model — check https://openrouter.ai/<model>/providers to confirm more than one ZDR-capable provider exists before enabling this with a single-provider model, or a 429/5xx with no fallback can result."},
+	{Name: "OTEL_EXPORTER_OTLP_ENDPOINT", Category: "Observability", Secret: false, Default: "", Description: "OTLP/HTTP base endpoint of an OpenTelemetry collector (e.g. `http://otel-collector:4318`). Tracing is disabled while this and `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` are empty. Only OTLP over HTTP/protobuf is supported; spans are posted to `/v1/traces`."},
+	{Name: "OTEL_EXPORTER_OTLP_HEADERS", Category: "Observability", Secret: true, Default: "", Description: "Comma-separated `Key=Value` headers sent with every OTLP export, for collectors that require a token. Treated as a credential: only whether it is set is shown."},
+	{Name: "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", Category: "Observability", Secret: false, Default: "", Description: "Trace-specific OTLP/HTTP endpoint (e.g. `http://otel-collector:4318/v1/traces`). Takes precedence over `OTEL_EXPORTER_OTLP_ENDPOINT`; setting only this also enables tracing."},
+	{Name: "OTEL_RESOURCE_ATTRIBUTES", Category: "Observability", Secret: false, Default: "", Description: "Comma-separated resource attributes added to every span (e.g. `deployment.environment.name=homelab,service.namespace=paperless`)."},
+	{Name: "OTEL_SDK_DISABLED", Category: "Observability", Secret: false, Default: "false", Description: "Set to `true` to disable tracing even when an OTLP endpoint is configured. Useful to turn tracing off for one container without removing the endpoint."},
+	{Name: "OTEL_SERVICE_NAME", Category: "Observability", Secret: false, Default: "paperless-gpt", Description: "Value of the `service.name` resource attribute, i.e. the name the spans appear under in the trace backend."},
+	{Name: "OTEL_TRACES_SAMPLER", Category: "Observability", Secret: false, Default: "parentbased_always_on", Description: "Sampler used for new traces: `parentbased_always_on` (default), `always_on`, `always_off`, `parentbased_always_off`, `traceidratio` or `parentbased_traceidratio`. Unknown values fall back to the default."},
+	{Name: "OTEL_TRACES_SAMPLER_ARG", Category: "Observability", Secret: false, Default: "", Description: "Sampling ratio between `0` and `1` for the `traceidratio` and `parentbased_traceidratio` samplers (e.g. `0.1` for 10 %). Ignored by the other samplers."},
 	{Name: "PAPERLESS_API_TOKEN", Category: "Connection", Secret: true, Default: "", Description: "API token for paperless-ngx. Generate one in paperless-ngx admin."},
 	{Name: "PAPERLESS_BASE_URL", Category: "Connection", Secret: false, Default: "", Description: "URL of your paperless-ngx instance (e.g. `http://paperless-ngx:8000`)."},
 	{Name: "PAPERLESS_GPT_CACHE_DIR", Category: "Connection", Secret: false, Default: "OS temp directory", Description: "Base directory for the page-image cache (rendered previews and OCR page images)."},

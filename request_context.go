@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	logrus "github.com/sirupsen/logrus"
+	"paperless-gpt/internal/tracing"
 	"paperless-gpt/ocr"
 )
 
@@ -66,9 +67,16 @@ func requestIDFromContext(ctx context.Context) string {
 	return requestID
 }
 
+// traceparentFromContext reports the traceparent of the active OpenTelemetry
+// span when tracing is configured, and otherwise the value captured from the
+// inbound header. Outbound requests and the request log use this value, so
+// they stay aligned with the trace the collector receives.
 func traceparentFromContext(ctx context.Context) string {
 	if ctx == nil {
 		return ""
+	}
+	if traceparent := tracing.TraceparentFromContext(ctx); traceparent != "" {
+		return traceparent
 	}
 	traceparent, _ := ctx.Value(traceparentContextKey{}).(string)
 	if !validTraceparent(traceparent) {

@@ -12,7 +12,9 @@ import (
 	"github.com/tmc/langchaingo/llms"
 	"github.com/tmc/langchaingo/llms/anthropic"
 	"github.com/tmc/langchaingo/llms/openai"
+	"go.opentelemetry.io/otel/attribute"
 	"golang.org/x/time/rate"
+	"paperless-gpt/internal/tracing"
 )
 
 // RateLimitedLLM wraps an LLM client with rate limiting and retry capabilities
@@ -62,8 +64,30 @@ func retryDelay(err error, backoff time.Duration) time.Duration {
 	return backoff
 }
 
-// Call implements the llms.Model interface
+// llmTraceAttributes describes the configured provider and model. Prompts,
+// completions and document content are deliberately never attached to spans.
+func llmTraceAttributes() []attribute.KeyValue {
+	provider := llmProvider
+	if provider == "" {
+		provider = "unknown"
+	}
+	attrs := []attribute.KeyValue{attribute.String("gen_ai.system", provider)}
+	if llmModel != "" {
+		attrs = append(attrs, attribute.String("gen_ai.request.model", llmModel))
+	}
+	return attrs
+}
+
+// Call implements the llms.Model interface. One span covers the whole call,
+// including the rate limiter wait and every retry attempt.
 func (r *RateLimitedLLM) Call(ctx context.Context, prompt string, options ...llms.CallOption) (string, error) {
+	ctx, span := tracing.Start(ctx, "llm.call", llmTraceAttributes()...)
+	response, err := r.call(ctx, prompt, options...)
+	tracing.End(span, err)
+	return response, err
+}
+
+func (r *RateLimitedLLM) call(ctx context.Context, prompt string, options ...llms.CallOption) (string, error) {
 	attempt := 0
 
 	for {
@@ -165,8 +189,17 @@ func NewRateLimitedLLM(llm llms.Model, config RateLimitConfig) *RateLimitedLLM {
 	}
 }
 
-// GenerateContent implements the LLM interface with rate limiting and retries
+// GenerateContent implements the LLM interface with rate limiting and retries.
+// One span covers the whole call, including the rate limiter wait and every
+// retry attempt.
 func (r *RateLimitedLLM) GenerateContent(ctx context.Context, messages []llms.MessageContent, options ...llms.CallOption) (*llms.ContentResponse, error) {
+	ctx, span := tracing.Start(ctx, "llm.generate_content", llmTraceAttributes()...)
+	response, err := r.generateContent(ctx, messages, options...)
+	tracing.End(span, err)
+	return response, err
+}
+
+func (r *RateLimitedLLM) generateContent(ctx context.Context, messages []llms.MessageContent, options ...llms.CallOption) (*llms.ContentResponse, error) {
 	attempt := 0
 
 	for {

@@ -10,11 +10,13 @@ import (
 	"strings"
 	"time"
 
+	"paperless-gpt/internal/tracing"
 	"paperless-gpt/ocr"
 
 	"github.com/gardar/ocrchestra/pkg/hocr"
 	"github.com/gardar/ocrchestra/pkg/pdfocr"
 	"github.com/sirupsen/logrus"
+	"go.opentelemetry.io/otel/attribute"
 )
 
 // ocrSupportsPromptOverride reports whether the configured provider honors a
@@ -62,8 +64,20 @@ type HOCRCapable interface {
 	ResetHOCR()
 }
 
-// ProcessDocumentOCR processes a document through OCR and returns the combined text, hOCR and PDF
+// ProcessDocumentOCR processes a document through OCR and returns the combined text, hOCR and PDF.
+// When tracing is enabled the run is one span, so the provider calls, LLM
+// clean-up and paperless-ngx writes of a document share a trace.
 func (app *App) ProcessDocumentOCR(ctx context.Context, documentID int, options OCROptions, jobID string) (*ProcessedDocument, error) {
+	ctx, span := tracing.Start(ctx, "paperless_gpt.ocr.process",
+		attribute.Int("paperless_gpt.document.id", documentID),
+		attribute.String("paperless_gpt.ocr.provider", app.ocrProviderLabel),
+	)
+	processed, err := app.processDocumentOCR(ctx, documentID, options, jobID)
+	tracing.End(span, err)
+	return processed, err
+}
+
+func (app *App) processDocumentOCR(ctx context.Context, documentID int, options OCROptions, jobID string) (*ProcessedDocument, error) {
 	if options.PDFPassword != "" {
 		ctx = context.WithValue(ctx, pdfPasswordContextKey{}, options.PDFPassword)
 	}

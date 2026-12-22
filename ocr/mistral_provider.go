@@ -13,6 +13,8 @@ import (
 
 	"github.com/gabriel-vasile/mimetype"
 	"github.com/sirupsen/logrus"
+
+	"paperless-gpt/internal/tracing"
 )
 
 var (
@@ -211,7 +213,7 @@ func (p *MistralOCRProvider) uploadFile(data []byte) (string, error) {
 		"body_size":    body.Len(),
 	}).Debug("Sending file upload request")
 
-	client := &http.Client{Timeout: time.Second * 30}
+	client := &http.Client{Timeout: time.Second * 30, Transport: tracing.NewTransport(nil)}
 	resp, err := client.Do(req)
 	if err != nil {
 		logger.WithError(err).Error("File upload request failed")
@@ -268,7 +270,7 @@ func (p *MistralOCRProvider) deleteFile(fileID string) error {
 
 	// Short timeout on purpose: cleanup is best-effort and must not hold up
 	// an already finished OCR result.
-	client := &http.Client{Timeout: time.Second * 10}
+	client := &http.Client{Timeout: time.Second * 10, Transport: tracing.NewTransport(nil)}
 	resp, err := client.Do(req)
 	if err != nil {
 		return err
@@ -304,7 +306,7 @@ func (p *MistralOCRProvider) getSignedURL(fileID string) (string, error) {
 
 	logger.WithField("url", url).Debug("Sending signed URL request")
 
-	client := &http.Client{Timeout: time.Second * 180}
+	client := &http.Client{Timeout: time.Second * 180, Transport: tracing.NewTransport(nil)}
 	resp, err := client.Do(req)
 	if err != nil {
 		logger.WithError(err).Error("Signed URL request failed")
@@ -375,7 +377,7 @@ func (p *MistralOCRProvider) processDocument(req MistralOCRRequest, logger *logr
 		"api_key_len": len(p.apiKey),
 	}).Debug("Sending OCR request")
 
-	client := &http.Client{Timeout: time.Second * 60} // Increased timeout for OCR processing
+	client := &http.Client{Timeout: time.Second * 60, Transport: tracing.NewTransport(nil)} // Increased timeout for OCR processing
 	resp, err := client.Do(httpReq)
 	if err != nil {
 		logger.WithError(err).Error("OCR request failed")

@@ -120,6 +120,7 @@ https://github.com/user-attachments/assets/bd5d38b9-9309-40b9-93ca-918dfa4f3fd4
     - [Usage Recommendations](#usage-recommendations)
   - [Configuration](#configuration)
     - [Environment Variables](#environment-variables)
+    - [Observability (OpenTelemetry tracing)](#observability-opentelemetry-tracing)
     - [Using a Different AI Provider](#using-a-different-ai-provider)
     - [Custom Prompt Templates](#custom-prompt-templates)
       - [Template Variables](#template-variables)
@@ -758,6 +759,18 @@ For best results with the enhanced OCR features:
 
 > [!NOTE]
 > `PDF_UPLOAD`, `PDF_REPLACE`, `PDF_COPY_METADATA`, `OCR_LIMIT_PAGES` and `OCR_PROCESS_MODE` act as *defaults*. `PDF_UPLOAD_MODE` is set by the environment only. The OCR Playground can override them per run, and "Save as defaults" in the UI persists tuned values to `config/settings.json`, which then takes precedence for Auto-OCR and future runs. The **Active Configuration** panel on the Settings page shows each value's effective source (env / saved / default).
+
+### Observability (OpenTelemetry tracing)
+
+paperless-gpt can export OpenTelemetry traces over OTLP/HTTP: server spans for
+inbound requests, client spans for paperless-ngx, Docling and LLM calls, and one
+span per document run so the calls that belong to a document share a trace.
+Tracing is **off by default** and only starts when `OTEL_EXPORTER_OTLP_ENDPOINT`
+(or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`) is set. Prompts, document text, query
+strings and credentials are never attached to spans; `OTEL_SDK_DISABLED=true`
+turns tracing off again without removing the endpoint. Sampling, all variables
+and collector notes are documented in
+[OpenTelemetry tracing](docs/opentelemetry.md).
 
 ### Using a Different AI Provider
 

@@ -12,6 +12,7 @@ import (
 	"os"
 	"paperless-gpt/internal/openrouterzdr"
 	"paperless-gpt/internal/textsanitize"
+	"paperless-gpt/internal/tracing"
 	"strconv"
 	"strings"
 	"time"
@@ -322,16 +323,19 @@ func OpenAIHTTPClient() *http.Client {
 	// OPENROUTER_ENFORCE_ZDR: a passthrough unless enabled and the request goes
 	// to openrouter.ai; see internal/openrouterzdr. It sits below the header
 	// transport, so it covers the text LLM, the vision LLM and LLM OCR alike.
-	client.Transport.(*headerTransport).base = openrouterzdr.NewTransport(http.DefaultTransport)
+	// The tracing wrapper is innermost so each provider attempt gets a span.
+	client.Transport.(*headerTransport).base = tracing.NewTransport(openrouterzdr.NewTransport(http.DefaultTransport))
 	return client
 }
 
 // headerClient adds headers to every request. The headers are configured for
 // one endpoint and may be credentials, so the client refuses to follow a
-// redirect to another host: the transport would add them there too.
+// redirect to another host: the transport would add them there too. The base
+// transport is wrapped so every request becomes a client span when tracing is
+// enabled (and is inert when it is not).
 func headerClient(headers map[string]string) *http.Client {
 	return &http.Client{
-		Transport: &headerTransport{base: http.DefaultTransport, headers: headers},
+		Transport: &headerTransport{base: tracing.NewTransport(http.DefaultTransport), headers: headers},
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 10 {
 				return errors.New("stopped after 10 redirects")

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"paperless-gpt/internal/textsanitize"
+	"paperless-gpt/internal/tracing"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,6 +21,7 @@ import (
 
 	"github.com/sirupsen/logrus"
 	"github.com/tmc/langchaingo/llms"
+	"go.opentelemetry.io/otel/attribute"
 )
 
 // getSuggestedCorrespondent generates a suggested correspondent for a document using the LLM.
@@ -757,7 +759,18 @@ func (app *App) prepareSuggestionGenerationContext(ctx context.Context, suggesti
 }
 
 // generateSingleDocumentSuggestion runs the requested generators for one document.
+// When tracing is enabled every generator call for the document is grouped
+// under one span.
 func (app *App) generateSingleDocumentSuggestion(ctx context.Context, suggestionRequest GenerateSuggestionsRequest, doc Document, generationContext suggestionGenerationContext, logger *logrus.Entry) (DocumentSuggestion, error) {
+	ctx, span := tracing.Start(ctx, "paperless_gpt.suggestions.document",
+		attribute.Int("paperless_gpt.document.id", doc.ID),
+	)
+	suggestion, err := app.generateSingleDocumentSuggestionInternal(ctx, suggestionRequest, doc, generationContext, logger)
+	tracing.End(span, err)
+	return suggestion, err
+}
+
+func (app *App) generateSingleDocumentSuggestionInternal(ctx context.Context, suggestionRequest GenerateSuggestionsRequest, doc Document, generationContext suggestionGenerationContext, logger *logrus.Entry) (DocumentSuggestion, error) {
 	documentID := doc.ID
 	docLogger := documentLogger(documentID)
 	startTime := time.Now()

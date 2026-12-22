@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"paperless-gpt/internal/pdfrender"
+	"paperless-gpt/internal/tracing"
 
 	"github.com/disintegration/imaging"
 	"github.com/gabriel-vasile/mimetype"
@@ -335,13 +336,15 @@ func hasSameTags(original, suggested []string) bool {
 func NewPaperlessClient(baseURL, apiToken string) *PaperlessClient {
 	cacheFolder := os.Getenv("PAPERLESS_GPT_CACHE_DIR")
 
-	// Create a custom HTTP transport with TLS configuration
+	// Create a custom HTTP transport with TLS configuration. The tracing
+	// wrapper adds one client span per call and forwards the W3C trace context,
+	// which is a no-op when tracing is not configured.
 	tr := &http.Transport{
 		TLSClientConfig: &tls.Config{
 			InsecureSkipVerify: paperlessInsecureSkipVerify,
 		},
 	}
-	httpClient := &http.Client{Transport: tr}
+	httpClient := &http.Client{Transport: tracing.NewTransport(tr)}
 
 	return &PaperlessClient{
 		BaseURL:     strings.TrimRight(baseURL, "/"),
